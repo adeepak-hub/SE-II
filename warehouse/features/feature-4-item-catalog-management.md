@@ -2,11 +2,12 @@
 
 **Feature ID:** 4
 **Branch pattern:** `feature/4-item-catalog-management`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Office users add, update, deactivate, and look up the items the wholesaler stocks — SKU, item UPC, case UPC, description, department, case quantity, selling price, pick slot, and min/max levels (from the Inventory spreadsheet).
 **Depends on:** [Feature 1](feature-1-user-auth-access-control.md), [Feature 3](feature-3-warehouse-management.md) (pick slots), [Feature 5](feature-5-supplier-management.md) (primary supplier, may be added after)
+**Related:** [ADR-0003 MySQL](../docs/adr/0003-mysql-relational-database.md) · Screens: [item-list.png](../docs/ui/feature-4/item-list.png), [item-edit.png](../docs/ui/feature-4/item-edit.png)
 
 ---
 
@@ -174,3 +175,69 @@
 #### Scenario: Worker scans an unknown barcode
 *   **When** I scan `613008799999`
 *   **Then** I see **"No item found for 613008799999."**
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read scope** | The item catalog is shared by all warehouses; stock quantities in lookups are limited to `req.user.warehouseId` (managers may choose a warehouse). |
+| **Write scope** | `MANAGER`, `INVENTORY_CLERK` only (`403` for others). |
+| **Pick slot scope** | A pick slot from another warehouse than the editing user's → `404`. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/items?search=&departmentId=&active=&page=` | Yes | All except DRIVER | Search / list items |
+| `GET` | `/warehouse/items/lookup/:code` | Yes | All except DRIVER | Find by SKU, item UPC, or case UPC (+ stock by location) |
+| `GET` | `/warehouse/items/:id` | Yes | All except DRIVER | Item detail |
+| `POST` | `/warehouse/items` | Yes | MANAGER, INVENTORY_CLERK | Add |
+| `PUT` | `/warehouse/items/:id` | Yes | MANAGER, INVENTORY_CLERK | Update / deactivate (`isActive`) |
+| `DELETE` | `/warehouse/items/:id` | Yes | MANAGER, INVENTORY_CLERK | Delete unused item |
+| `GET` | `/warehouse/departments` | Yes | All | Department list |
+
+**Create request:**
+```json
+{ "sku": "240", "itemUpc": "613008733155", "caseUpc": "613008833155",
+  "description": "Arizona Arnold Palmer Lite Half & Half Green Tea Lemonade",
+  "departmentId": 1, "caseQty": 24, "unitPrice": 2.85, "primarySupplierId": 4,
+  "pickSlotLocationId": 120, "minQty": 200, "maxQty": 300 }
+```
+**Lookup response** (`200`):
+```json
+{ "id": 1, "sku": "240", "description": "Arizona Arnold Palmer Lite...", "caseQty": 24,
+  "pickSlot": "C-N-15-1", "onHand": 150, "onOrder": 0,
+  "stock": [ { "location": "C-N-15-1", "qty": 102 }, { "location": "C-N-15-2", "qty": 48 } ] }
+```
+
+## Screen Requirements
+
+### [View: Items] — route `items` · ![Item list](../docs/ui/feature-4/item-list.png)
+*   Path **Office → Items → Item Info**. Search box (SKU / UPC / description), Department and Active filters.
+*   Table: SKU, Description, Dept, Case Qty, Price, On Hand, Min, Max, Active; row icons **Edit item**, **Delete item**.
+*   **+ Add Item** primary action; empty search **"No items match your search."**
+
+### [View: Item Edit] — route `item-edit` · ![Item edit](../docs/ui/feature-4/item-edit.png)
+*   Fields: SKU, Item UPC, Case UPC, Description, Department, Case Qty, Unit Price, Primary Supplier, Pick Slot, Min, Max.
+*   Read-only panel: On Hand, On Order, stock by location. Buttons **Save**, **Cancel**, **Deactivate**.
+
+### [View: Find Item (handheld)] — route `floor-find-item` · ![Find item](../docs/ui/feature-11/find-item.png)
+*   One scan/type field **Scan SKU or UPC**; result card with description, pick slot, and locations with quantities.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-010 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Unique indexes on `sku`, `itemUpc`, `caseUpc`, `pickSlotLocationId`
+*   [ ] Seed loads the sample Inventory spreadsheet items
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Maintaining departments
+*   Promotional pricing and store-specific prices (store discounts are Feature 6)
+*   Item images and nutrition data

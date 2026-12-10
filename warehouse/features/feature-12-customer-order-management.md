@@ -2,11 +2,12 @@
 
 **Feature ID:** 12
 **Branch pattern:** `feature/12-customer-order-management`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Office users enter store orders from the Customer Order Form, update drafts, delete or cancel orders, apply the store's discount to prices, and accept orders that stores send electronically.
 **Depends on:** [Feature 4](feature-4-item-catalog-management.md), [Feature 6](feature-6-customer-management.md), [Feature 8](feature-8-delivery-route-management.md)
+**Related:** Customer Order Form · [ADR-0005 Order status workflow](../docs/adr/0005-order-status-state-machines.md) · [ADR-0002 Security](../docs/adr/0002-security-and-role-based-access.md) · Screens: [customer-order-list.png](../docs/ui/feature-12/customer-order-list.png), [customer-order-edit.png](../docs/ui/feature-12/customer-order-edit.png)
 
 ---
 
@@ -174,3 +175,62 @@
 #### Scenario: Invalid API key
 *   **When** a request uses a wrong API key
 *   **Then** the API returns `401` and nothing is saved
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Office scope** | Orders where `warehouseId = req.user.warehouseId` (managers: all); others → `404`. |
+| **Electronic scope** | The API key's customer is the only customer the request may order for; any `customerId` in the body is ignored. |
+| **Price scope** | Prices and discounts are set by the server; client-sent prices are ignored. |
+| **Roles** | Office endpoints: `MANAGER`, `INVENTORY_CLERK`. Electronic endpoint: API key only (no user session). |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/customer-orders?status=&customerId=&deliveryDate=` | Yes | Office | List |
+| `POST` | `/warehouse/customer-orders` | Yes | MANAGER, INVENTORY_CLERK | Create draft |
+| `GET` / `PUT` / `DELETE` | `/warehouse/customer-orders/:id` | Yes | MANAGER, INVENTORY_CLERK | Read / update draft / delete draft |
+| `POST` / `PUT` / `DELETE` | `/warehouse/customer-orders/:id/lines[/:lineId]` | Yes | MANAGER, INVENTORY_CLERK | Lines (draft only) |
+| `POST` | `/warehouse/customer-orders/:id/submit` | Yes | MANAGER, INVENTORY_CLERK | Submit |
+| `POST` | `/warehouse/customer-orders/:id/cancel` | Yes | MANAGER, INVENTORY_CLERK | `{ "reason": "..." }` |
+| `POST` | `/warehouse/electronic-orders` | API key | Store system | Receive electronic order |
+
+**Electronic order request:**
+```json
+{ "customerPoNumber": "JS-7781", "deliveryDate": "2026-12-16",
+  "lines": [ { "sku": "240", "qty": 48 }, { "sku": "1976", "qty": 24 }, { "sku": "2298", "qty": 12 } ] }
+```
+**Response** (`201`):
+```json
+{ "orderNumber": "CO-001045", "status": "SUBMITTED", "source": "ELECTRONIC", "total": "239.40" }
+```
+
+## Screen Requirements
+
+### [View: Store Orders] — route `customer-orders` · ![Customer orders](../docs/ui/feature-12/customer-order-list.png)
+*   Path **Office → Stores → Store Orders**. Filters: status, store, delivery date, source.
+*   Table: Order #, Store, Route, Delivery Date, Lines, Total, Source, Status; **+ New Order**.
+
+### [View: Store Order Edit] — route `customer-order-edit` · ![Customer order edit](../docs/ui/feature-12/customer-order-edit.png)
+*   Header: store picker (number or name), store PO, delivery date (only route days enabled), discount shown read-only.
+*   Lines: **SKU** entry field (Enter adds line), Description, Qty, Unit Price, Disc %, Net Price, Line Total; delete icon.
+*   Totals bar; buttons **Save Draft**, **Submit**, **Delete Draft** / **Cancel Order** by status.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-010 implemented; SC-001 – SC-004 met
+*   [ ] Electronic endpoint rate-limited (60 requests/minute per key) and documented in `api.md`
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   EDI 850 / X12 formats (JSON only in v1)
+*   Credit checks and invoicing
+*   Substitutions for out-of-stock items

@@ -2,11 +2,12 @@
 
 **Feature ID:** 16
 **Branch pattern:** `feature/16-delivery`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** On the road, the driver follows the route's delivery sequence, and at each store records the quantities the store received, who signed, and any differences, so the order becomes `DELIVERED` (use case "Receive Store Orders").
 **Depends on:** [Feature 15](feature-15-load-truck.md)
+**Related:** Bill of Lading · [ADR-0006 Handheld screens](../docs/adr/0006-responsive-spa-for-handhelds.md) · Screens: [delivery-stops.png](../docs/ui/feature-16/delivery-stops.png), [delivery-record.png](../docs/ui/feature-16/delivery-record.png)
 
 ---
 
@@ -124,3 +125,51 @@ Adds to `customer_order_lines`: `qtyDelivered`, `deliveryDifferenceReason`.
 #### Scenario: Load completes
 *   **Given** `1234` and `2222` are delivered and `3333` is skipped
 *   **Then** the `R10` load status is `COMPLETED`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Driver scope** | Only stops on loads where `driverUserId = req.user.id` (others → `404`). |
+| **Read scope** | Office roles may view delivery results for their warehouse. |
+| **Write scope** | Driver of the load or `MANAGER`. Restocking returns: `SHIPPING_CLERK`, `MANAGER`. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/loads/:loadId/stops` | Yes | DRIVER (own), Office, MANAGER | Stops in sequence |
+| `GET` | `/warehouse/stops/:stopId` | Yes | DRIVER (own), MANAGER | BOL lines for a stop |
+| `POST` | `/warehouse/stops/:stopId/deliver` | Yes | DRIVER (own), MANAGER | Record delivery |
+| `POST` | `/warehouse/stops/:stopId/skip` | Yes | DRIVER (own), MANAGER | Skip with reason |
+| `POST` | `/warehouse/delivery-returns/:id/restock` | Yes | SHIPPING_CLERK, MANAGER | Return units to stock |
+
+**Deliver request:**
+```json
+{ "receivedByName": "Maria", "lines": [ { "lineId": 7001, "qtyDelivered": 72 },
+  { "lineId": 7002, "qtyDelivered": 20, "reason": "REFUSED" } ] }
+```
+
+## Screen Requirements (handheld)
+
+### [View: Deliver — Stops] — route `truck-deliver` · ![Stops](../docs/ui/feature-16/delivery-stops.png)
+*   Path **Truck → Deliver**. Cards per stop: Stop #, store, address, notes, BOL #, status chip; tap to open.
+
+### [View: Deliver — Record] — route `truck-deliver-stop` · ![Record delivery](../docs/ui/feature-16/delivery-record.png)
+*   Lines SKU, Description, Shipped, **Delivered** (editable), Reason; **Accept All**; **Received by**; buttons **Complete Stop** and **Skip Stop**.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-009 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   GPS tracking and turn-by-turn directions
+*   Drawn signatures and photo proof of delivery
+*   Collecting payment at delivery

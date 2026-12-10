@@ -2,11 +2,12 @@
 
 **Feature ID:** 17
 **Branch pattern:** `feature/17-order-book-reports`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Office users generate the order book — the catalog stores order from — filter it by department, optionally price it for one store's discount, and export it as a printable PDF or CSV.
 **Depends on:** [Feature 4](feature-4-item-catalog-management.md), [Feature 6](feature-6-customer-management.md)
+**Related:** Customer Order Form · Screens: [order-book.png](../docs/ui/feature-17/order-book.png)
 
 ---
 
@@ -119,3 +120,50 @@ No new business tables (reads `items`, `departments`, `inventory`, `customers`).
 *   **Given** I am signed in as a `WAREHOUSE_WORKER`
 *   **When** I request `GET /warehouse/reports/order-book`
 *   **Then** the API returns `403`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read scope** | Item catalog is company-wide; the in-stock filter uses `req.user.warehouseId`. |
+| **Roles** | `MANAGER`, `INVENTORY_CLERK` (`403` otherwise). |
+| **Pricing** | Store prices are computed server-side from the store's discount. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/reports/order-book?departmentIds=1,3&customerId=&inStock=&page=` | Yes | MANAGER, INVENTORY_CLERK | JSON preview |
+| `GET` | `/warehouse/reports/order-book.pdf?…` | Yes | MANAGER, INVENTORY_CLERK | Printable PDF |
+| `GET` | `/warehouse/reports/order-book.csv?…` | Yes | MANAGER, INVENTORY_CLERK | CSV export |
+
+**Preview response** (`200`):
+```json
+{ "generatedAt": "2026-12-09T15:00:00Z", "store": { "number": "2222", "discountPercent": 5 },
+  "departments": [ { "name": "Beverages", "items": [
+    { "sku": "240", "itemUpc": "613008733155", "description": "Arizona Arnold Palmer Lite...", "caseQty": 24,
+      "unitPrice": "2.85", "yourPrice": "2.71" } ] } ], "page": 1, "pageCount": 3 }
+```
+
+## Screen Requirements
+
+### [View: Order Book] — route `report-order-book` · ![Order book](../docs/ui/feature-17/order-book.png)
+*   Path **Office → Items → Reports** (and **Office → Stores → Reports**).
+*   Filters: Departments (chips), Store (optional), In stock only; **Generate**.
+*   Preview table grouped by department; buttons **Export PDF**, **Export CSV**, **Print**.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-008 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Manager analytics reports (out-of-stock history, supplier fill rate, delivery differences, monthly units shipped) — planned as a later "Management Reports" feature using data captured in Features 10, 13, 14, and 16
+*   Scheduled/emailed reports
+*   Custom report builder

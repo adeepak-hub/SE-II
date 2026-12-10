@@ -2,11 +2,12 @@
 
 **Feature ID:** 11
 **Branch pattern:** `feature/11-put-away`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** A warehouse worker takes the next received supplier order, the system directs them location by location where to put each item, the worker scans the location and case and confirms cases put away, inventory is updated, and the order becomes `PUT_AWAY` (use case "Put Away Supplier Order").
 **Depends on:** [Feature 10](feature-10-receiving.md), [Feature 3](feature-3-warehouse-management.md), [Feature 4](feature-4-item-catalog-management.md)
+**Related:** [ADR-0005 Order status workflow](../docs/adr/0005-order-status-state-machines.md) · [ADR-0004 Inventory ledger](../docs/adr/0004-inventory-transaction-ledger.md) · Screens: [putaway-next-order.png](../docs/ui/feature-11/putaway-next-order.png), [putaway-direct.png](../docs/ui/feature-11/putaway-direct.png), [find-item.png](../docs/ui/feature-11/find-item.png), [find-empty-location.png](../docs/ui/feature-11/find-empty-location.png)
 
 ---
 
@@ -170,3 +171,60 @@ Adds to `supplier_orders`: `putAwayBy`, `putAwayStartedAt`, `putAwayAt`.
 *   **Given** reserve bins `C-N-16-2` and `C-S-15-3` are empty
 *   **When** I tap **Find empty location** near `C-N-15-2`
 *   **Then** I see `C-N-16-2` before `C-S-15-3`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Scope** | Orders, tasks, locations, and inventory in `req.user.warehouseId` only (`404` otherwise). |
+| **Assignment** | Only the worker in `putAwayBy` (or a manager) may confirm tasks for an order (`403`). |
+| **Inventory writes** | Only through the inventory service that also writes the transaction (ADR-0004). |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/putaway/next?skip=` | Yes | WAREHOUSE_WORKER, MANAGER | Next `RECEIVED` order |
+| `POST` | `/warehouse/putaway/:orderId/accept` | Yes | WAREHOUSE_WORKER, MANAGER | Accept; builds tasks |
+| `GET` | `/warehouse/putaway/:orderId/tasks/next` | Yes | WAREHOUSE_WORKER, MANAGER | Next open task |
+| `POST` | `/warehouse/putaway/tasks/:taskId/confirm` | Yes | WAREHOUSE_WORKER, MANAGER | `{ locationCode, caseCode, cases }` |
+| `POST` | `/warehouse/putaway/:orderId/release` | Yes | MANAGER | Release back to `RECEIVED` |
+| `GET` | `/warehouse/locations/empty?near=C-N-15-2&limit=10` | Yes | Floor roles | Find empty location |
+| `GET` | `/warehouse/items/lookup/:code` | Yes | Floor roles | Find item (Feature 4) |
+
+**Confirm request / response** (`200`):
+```json
+{ "locationCode": "C-N-15-2", "caseCode": "613008833155", "cases": 6 }
+```
+```json
+{ "taskId": 902, "status": "DONE", "inventory": { "location": "C-N-15-2", "sku": "240", "quantity": 144 },
+  "nextTask": { "id": 903, "location": "C-N-16-1", "sku": "1976", "cases": 6 }, "orderStatus": "PUTTING_AWAY" }
+```
+
+## Screen Requirements (handheld)
+
+### [View: Put Away — Next order] — route `floor-putaway` · ![Next order](../docs/ui/feature-11/putaway-next-order.png)
+*   Card with PO, supplier, door, cases, estimate; buttons **Accept** and **Skip**.
+
+### [View: Put Away — Direct] — route `floor-putaway-task` · ![Direct](../docs/ui/feature-11/putaway-direct.png)
+*   Big location text **GO TO C-N-15-2**, SKU, description, **Cases: 6**; fields **Scan location**, **Scan case**, **Cases put away**; button **Confirm**.
+*   Links **Find item** and **Find empty location**; progress "Task 3 of 14".
+
+### [View: Find Item] · ![Find item](../docs/ui/feature-11/find-item.png) · [View: Find Empty Location] · ![Find empty](../docs/ui/feature-11/find-empty-location.png)
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-010 implemented; SC-001 – SC-003 met
+*   [ ] Inventory changes only via the ledger service (ADR-0004), in one DB transaction with the task update
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Moving stock between locations outside put-away (future "Move Inventory")
+*   Pallet / license-plate tracking
+*   Automatic slotting optimization

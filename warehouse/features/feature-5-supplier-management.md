@@ -2,11 +2,12 @@
 
 **Feature ID:** 5
 **Branch pattern:** `feature/5-supplier-management`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Office users add, update, and deactivate suppliers (name, address, ship days, terms, minimum order, our account number) and keep each supplier's case cost for the items they sell us.
 **Depends on:** [Feature 1](feature-1-user-auth-access-control.md), [Feature 4](feature-4-item-catalog-management.md)
+**Related:** Supplier Order Form · Inventory spreadsheet · Screens: [supplier-list.png](../docs/ui/feature-5/supplier-list.png), [supplier-edit.png](../docs/ui/feature-5/supplier-edit.png)
 
 ---
 
@@ -146,3 +147,58 @@
 #### Scenario: Invalid case cost
 *   **When** I add case cost `0`
 *   **Then** the API returns `400` with `{ "message": "Case cost must be greater than 0." }`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read scope** | Suppliers and prices are company-wide; office roles read them. |
+| **Write scope** | `MANAGER`, `INVENTORY_CLERK`. Floor and truck roles get `403`. |
+| **Price history** | Prices used by a submitted order are read-only (`409` on edit/delete). |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/suppliers?search=&active=` | Yes | Office | List |
+| `POST` | `/warehouse/suppliers` | Yes | MANAGER, INVENTORY_CLERK | Add |
+| `PUT` | `/warehouse/suppliers/:id` | Yes | MANAGER, INVENTORY_CLERK | Update / deactivate |
+| `GET` | `/warehouse/suppliers/:id/prices?current=true` | Yes | Office | Item prices |
+| `POST` | `/warehouse/suppliers/:id/prices` | Yes | MANAGER, INVENTORY_CLERK | Add price |
+| `DELETE` | `/warehouse/supplier-prices/:priceId` | Yes | MANAGER, INVENTORY_CLERK | Remove unused price |
+
+**Add price request / response** (`201`):
+```json
+{ "itemId": 1, "caseCost": 34.20, "effectiveDate": "2026-12-01" }
+```
+```json
+{ "id": 77, "supplierId": 4, "itemId": 1, "sku": "240", "caseCost": "34.20", "effectiveDate": "2026-12-01" }
+```
+
+## Screen Requirements
+
+### [View: Suppliers] — route `suppliers` · ![Supplier list](../docs/ui/feature-5/supplier-list.png)
+*   Path **Office → Suppliers → Supplier Info**. Table: Number, Name, Phone, Ship Days, Terms, Min Order, Active.
+*   **+ Add Supplier**; search box; empty state **"No suppliers yet."**
+
+### [View: Supplier Edit] — route `supplier-edit` · ![Supplier edit](../docs/ui/feature-5/supplier-edit.png)
+*   Tabs **Details** and **Item Prices**.
+*   Details: address, phone, email, account number, ship days, terms, minimum order; **Save**, **Deactivate**.
+*   Item Prices: table SKU, Description, Case Cost, Effective Date; **+ Add Price** dialog with item picker (SKU/UPC search), cost, and date.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-008 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Current-price rule implemented once in a shared service and reused by Feature 9
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Supplier portals and electronic catalogs (EDI 832)
+*   Quantity-break and promotional supplier pricing
+*   Paying supplier invoices

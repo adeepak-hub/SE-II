@@ -2,11 +2,12 @@
 
 **Feature ID:** 2
 **Branch pattern:** `feature/2-company-management`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** The manager keeps the wholesaler's company information (name, address, phone, logo text) that prints on supplier orders and bills of lading.
 **Depends on:** [Feature 1 — User Authentication & Access Control](feature-1-user-auth-access-control.md)
+**Related:** [ADR-0003 MySQL](../docs/adr/0003-mysql-relational-database.md) · Screen: [company-info.png](../docs/ui/feature-2/company-info.png)
 
 ---
 
@@ -106,3 +107,51 @@
 *   **Given** I am signed in as an `INVENTORY_CLERK`
 *   **When** I send `PUT /warehouse/company`
 *   **Then** the API returns `403`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read scope** | `MANAGER`, `INVENTORY_CLERK` (all warehouses share the one company). |
+| **Write scope** | `MANAGER` only; `id` in the body is ignored (always row 1). |
+| **Create / delete** | Not available through the API. |
+| **UI scope** | Fields are read-only for non-managers. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/company` | Yes | MANAGER, INVENTORY_CLERK | Get company info |
+| `PUT` | `/warehouse/company` | Yes | MANAGER | Update company info |
+
+**Update request / response** (`200`):
+```json
+{ "name": "David's Wholesale", "address1": "123 Warehouse Road", "city": "Anytown",
+  "state": "OK", "zip": "11123", "phone": "405-555-0100", "email": "office@davidswholesale.com" }
+```
+
+## Screen Requirements
+
+### [View: Company Info] — route `company` · ![Company Info](../docs/ui/feature-2/company-info.png)
+*   Path: **Office → Company → Company Info**.
+*   Form fields: **Company Name**, **Address 1**, **Address 2**, **City**, **State**, **ZIP**, **Phone**, **Email**.
+*   **Save** (primary) and **Cancel** for managers; read-only for clerks.
+*   Success snackbar **"Company information saved."**; errors in `<v-alert type="error">`.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-006 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Seed script creates the company row
+*   [ ] Reference docs (`api.md`, `data-model.md`) updated
+*   [ ] Merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Multiple companies (multi-tenant)
+*   Uploading a logo
+*   Company financial settings (tax IDs, bank accounts)

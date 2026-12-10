@@ -2,11 +2,12 @@
 
 **Feature ID:** 9
 **Branch pattern:** `feature/9-supplier-order-management`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Inventory clerks create purchase orders to suppliers by hand or automatically from item min/max levels, recalculate min/max from shipping history, and submit and send the order (Supplier Order Form).
 **Depends on:** [Feature 4](feature-4-item-catalog-management.md), [Feature 5](feature-5-supplier-management.md); uses shipped history from [Feature 14](feature-14-shipping.md)
+**Related:** Supplier Order Form · Inventory spreadsheet · [ADR-0005 Order status workflow](../docs/adr/0005-order-status-state-machines.md) · Screens: [supplier-order-list.png](../docs/ui/feature-9/supplier-order-list.png), [supplier-order-edit.png](../docs/ui/feature-9/supplier-order-edit.png), [generate-orders.png](../docs/ui/feature-9/generate-orders.png)
 
 ---
 
@@ -173,3 +174,69 @@
 *   **Given** `PO-000101` is `SUBMITTED`
 *   **When** I click **Cancel Order** and confirm
 *   **Then** status becomes `CANCELLED` and its cases no longer count as on order
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read scope** | Orders where `warehouseId = req.user.warehouseId` (managers: any warehouse). |
+| **Write scope** | `MANAGER`, `INVENTORY_CLERK`; status changes only through the workflow endpoints. |
+| **Cross-warehouse** | Another warehouse's order id → `404`. |
+| **Cost scope** | `caseCost` is set by the server from supplier prices; a client-sent cost is ignored. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/supplier-orders?status=&supplierId=` | Yes | Office | List |
+| `POST` | `/warehouse/supplier-orders` | Yes | MANAGER, INVENTORY_CLERK | Create draft |
+| `GET` / `PUT` / `DELETE` | `/warehouse/supplier-orders/:id` | Yes | MANAGER, INVENTORY_CLERK | Read / update draft / delete draft |
+| `POST` / `PUT` / `DELETE` | `/warehouse/supplier-orders/:id/lines[/:lineId]` | Yes | MANAGER, INVENTORY_CLERK | Maintain lines (draft only) |
+| `POST` | `/warehouse/supplier-orders/generate` | Yes | MANAGER, INVENTORY_CLERK | Generate from min/max |
+| `POST` | `/warehouse/items/min-max/recalculate?apply=false` | Yes | MANAGER, INVENTORY_CLERK | Preview (or apply) min/max |
+| `POST` | `/warehouse/supplier-orders/:id/submit` | Yes | MANAGER, INVENTORY_CLERK | Submit |
+| `POST` | `/warehouse/supplier-orders/:id/send` | Yes | MANAGER, INVENTORY_CLERK | `{ "method": "EMAIL" | "PRINT" }` |
+| `GET` | `/warehouse/supplier-orders/:id/form.pdf` | Yes | Office | Supplier Order Form PDF |
+| `POST` | `/warehouse/supplier-orders/:id/cancel` | Yes | MANAGER, INVENTORY_CLERK | Cancel |
+
+**Generate request / response** (`201`):
+```json
+{ "supplierIds": [4] }
+```
+```json
+{ "orders": [ { "id": 101, "poNumber": "PO-000101", "supplier": "Arizona", "lines": 9, "totalCases": 52 } ],
+  "skipped": [ { "sku": "2298", "reason": "No cost on file" } ] }
+```
+
+## Screen Requirements
+
+### [View: Supplier Orders] — route `supplier-orders` · ![Supplier orders](../docs/ui/feature-9/supplier-order-list.png)
+*   Path **Office → Suppliers → Supplier Orders** (also **Office → Warehouse → Create Supplier Orders**).
+*   Status filter chips; table PO #, Supplier, Order Date, Expected, Cases, Total, Status.
+*   Actions **+ New Order**, **Generate Orders**, **Recalculate Min/Max**.
+
+### [View: Supplier Order Edit] — route `supplier-order-edit` · ![Supplier order edit](../docs/ui/feature-9/supplier-order-edit.png)
+*   Header: PO #, supplier, order date, status chip, supplier minimum and current case total (red when below).
+*   Lines table: SKU, Description, On Hand, Min, Max, Cases, Case Cost, Line Total; inline case editing and delete icon (draft only); **+ Add Item** by SKU/UPC.
+*   Buttons by status: **Save**, **Submit**, **Email**, **Print**, **Cancel Order**.
+
+### [View: Generate Orders dialog] · ![Generate orders](../docs/ui/feature-9/generate-orders.png)
+*   Supplier multi-select (default all), **Generate** button, result summary with created orders and skipped items.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-011 implemented; SC-001 – SC-003 met
+*   [ ] Status changes go through one state-machine helper (ADR-0005) with tests for every allowed and blocked transition
+*   [ ] PDF matches the Supplier Order Form fields
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   EDI 850 purchase orders and supplier confirmations
+*   Back-order tracking and partial shipments from suppliers (handled as differences in Feature 10)
+*   Budget approval workflows

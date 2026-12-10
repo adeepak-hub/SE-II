@@ -2,11 +2,12 @@
 
 **Feature ID:** 3
 **Branch pattern:** `feature/3-warehouse-management`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Office users add, update, and delete warehouses and define each warehouse's storage locations (pick slots and reserve bins) and dock doors.
 **Depends on:** [Feature 1](feature-1-user-auth-access-control.md), [Feature 2](feature-2-company-management.md)
+**Related:** [ADR-0003 MySQL](../docs/adr/0003-mysql-relational-database.md) · Screens: [warehouse-list.png](../docs/ui/feature-3/warehouse-list.png), [warehouse-edit.png](../docs/ui/feature-3/warehouse-edit.png), [locations.png](../docs/ui/feature-3/locations.png)
 
 ---
 
@@ -175,3 +176,67 @@
 *   **Given** door `R1` exists in `OKC1`
 *   **When** I add door `R1` again
 *   **Then** the API returns `409` with `{ "message": "Door number already exists in this warehouse." }`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read scope** | Office roles read all warehouses; floor roles read only their own warehouse's locations. |
+| **Write scope** | `MANAGER`, `INVENTORY_CLERK` create/update; `MANAGER` deletes warehouses. |
+| **Cross-warehouse** | A location or door id from another warehouse in the URL → `404`. |
+| **Implementation** | `getWarehouseOr404(req, id)` helper in `app/authorization/`. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/warehouses` | Yes | Office | List warehouses |
+| `POST` | `/warehouse/warehouses` | Yes | MANAGER, INVENTORY_CLERK | Add |
+| `PUT` | `/warehouse/warehouses/:id` | Yes | MANAGER, INVENTORY_CLERK | Update |
+| `DELETE` | `/warehouse/warehouses/:id` | Yes | MANAGER | Delete (rules FR-003) |
+| `GET` | `/warehouse/warehouses/:id/locations?aisle=&type=&empty=` | Yes | All except DRIVER | List/search locations |
+| `POST` | `/warehouse/warehouses/:id/locations` | Yes | MANAGER, INVENTORY_CLERK | Add one location |
+| `POST` | `/warehouse/warehouses/:id/locations/generate` | Yes | MANAGER, INVENTORY_CLERK | Generate a range |
+| `PUT` / `DELETE` | `/warehouse/locations/:locationId` | Yes | MANAGER, INVENTORY_CLERK | Update / delete location |
+| `GET` / `POST` | `/warehouse/warehouses/:id/doors` | Yes | Office | List / add doors |
+| `DELETE` | `/warehouse/doors/:doorId` | Yes | MANAGER, INVENTORY_CLERK | Delete door |
+
+**Generate request:**
+```json
+{ "aisle": "C", "sides": ["N", "S"], "sectionFrom": 1, "sectionTo": 20, "levelFrom": 1, "levelTo": 4, "capacityCases": 40 }
+```
+**Generate response** (`201`):
+```json
+{ "created": 160, "skipped": [] }
+```
+
+## Screen Requirements
+
+### [View: Warehouses] — route `warehouses` · ![Warehouse list](../docs/ui/feature-3/warehouse-list.png)
+*   Path **Office → Warehouse → Warehouse Info**. Table: Code, Name, City, Phone, Active, row actions **Edit** / **Delete**.
+*   Primary action **+ Add Warehouse**. Empty state **"No warehouses yet. Add your first warehouse."**
+
+### [View: Warehouse Edit] — route `warehouse-edit` · ![Warehouse edit](../docs/ui/feature-3/warehouse-edit.png)
+*   Address form plus a **Doors** card (door number, type, delete icon) and **+ Add Door**.
+*   **Save** / **Cancel**; **Deactivate** when delete is blocked.
+
+### [View: Locations] — route `locations` · ![Locations](../docs/ui/feature-3/locations.png)
+*   Filters: Aisle, Type (Pick/Reserve), Empty only. Table: Code, Type, Capacity, Item, Qty, Active.
+*   **Generate Locations** dialog with aisle, sides, section and level ranges; result message **"160 locations created, 0 skipped."**
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-010 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Unique index on (`warehouseId`, `code`) for locations and doors
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Graphical floor map or slotting optimization
+*   Mixed-item bins
+*   Temperature zones and hazardous-material rules

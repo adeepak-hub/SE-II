@@ -2,11 +2,12 @@
 
 **Feature ID:** 10
 **Branch pattern:** `feature/10-receiving`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** When a supplier shipment arrives, a warehouse worker enters the PO number from the bill of lading and the receiving door, scans each case and enters quantities, reconciles differences against the order, and marks the order received (use case "Receive Supplier Order").
 **Depends on:** [Feature 9](feature-9-supplier-order-management.md), [Feature 3](feature-3-warehouse-management.md) (doors)
+**Related:** [ADR-0005 Order status workflow](../docs/adr/0005-order-status-state-machines.md) · [ADR-0006 Handheld screens](../docs/adr/0006-responsive-spa-for-handhelds.md) · Screens: [receive-start.png](../docs/ui/feature-10/receive-start.png), [receive-scan.png](../docs/ui/feature-10/receive-scan.png), [receive-reconcile.png](../docs/ui/feature-10/receive-reconcile.png)
 
 ---
 
@@ -153,3 +154,59 @@ Adds to `supplier_order_lines`:
 *   **Then** the status is `RECEIVED` with `receivedAt` set
 *   **And** the order appears first in the put-away queue (Feature 11)
 *   **And** door `R1` is free
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read / write scope** | Orders and doors in `req.user.warehouseId` only; others → `404`. |
+| **Roles** | `WAREHOUSE_WORKER`, `MANAGER` (others `403`). |
+| **Audit** | Every scan stores `userId`; scans are never deleted, only reversed. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `POST` | `/warehouse/receiving/start` | Yes | WAREHOUSE_WORKER, MANAGER | `{ poNumber, doorNumber }` → order + lines |
+| `POST` | `/warehouse/receiving/:orderId/scans` | Yes | WAREHOUSE_WORKER, MANAGER | Record a scan |
+| `GET` | `/warehouse/receiving/:orderId/differences` | Yes | WAREHOUSE_WORKER, MANAGER | Lines where received ≠ ordered |
+| `PUT` | `/warehouse/receiving/:orderId/lines/:lineId` | Yes | WAREHOUSE_WORKER, MANAGER | Set reason / damaged cases |
+| `POST` | `/warehouse/receiving/:orderId/confirm` | Yes | WAREHOUSE_WORKER, MANAGER | Mark `RECEIVED` |
+
+**Scan request / response** (`201`):
+```json
+{ "code": "613008833155", "cases": 1 }
+```
+```json
+{ "lineId": 501, "sku": "240", "description": "Arizona Arnold Palmer Lite...", "casesOrdered": 10, "casesReceived": 1 }
+```
+
+## Screen Requirements (handheld)
+
+### [View: Receive — Start] — route `floor-receive` · ![Receive start](../docs/ui/feature-10/receive-start.png)
+*   Path **Warehouse Floor → Supplier Orders → Receive**. Fields **PO Number** (scan or type) and **Door**; button **Start**.
+
+### [View: Receive — Scan] — route `floor-receive-scan` · ![Receive scan](../docs/ui/feature-10/receive-scan.png)
+*   Large **Scan item** field with auto-focus, **Cases** (default 1), last-scan card, progress "38 of 52 cases".
+*   Buttons **Add as unordered** (when shown) and **Done**.
+
+### [View: Receive — Reconcile] — route `floor-receive-reconcile` · ![Receive reconcile](../docs/ui/feature-10/receive-reconcile.png)
+*   List of difference lines (SKU, ordered, received, difference) each with a **Reason** select and **Damaged** count.
+*   **Back to scanning** and **Confirm Receipt**.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-009 implemented; SC-001 – SC-003 met
+*   [ ] Status transitions use the ADR-0005 helper
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Advance ship notices (EDI 856) and appointment scheduling
+*   Lot numbers and expiration dates
+*   Returning damaged goods to the supplier
