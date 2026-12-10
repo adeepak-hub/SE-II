@@ -2,11 +2,12 @@
 
 **Feature ID:** 14
 **Branch pattern:** `feature/14-shipping`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** At the shipping door, the shipping clerk checks each picked order against what was picked, prints the Bill of Lading, and marks the order shipped (staged for its route's truck).
 **Depends on:** [Feature 13](feature-13-picking.md), [Feature 2](feature-2-company-management.md) (BOL header), [Feature 8](feature-8-delivery-route-management.md)
+**Related:** Bill of Lading · [ADR-0005 Order status workflow](../docs/adr/0005-order-status-state-machines.md) · Screens: [ship-confirm.png](../docs/ui/feature-14/ship-confirm.png), [bill-of-lading.png](../docs/ui/feature-14/bill-of-lading.png)
 
 ---
 
@@ -123,3 +124,54 @@ Adds to `customer_orders`: `shippedAt`, `shippedBy`. Adds to `customer_order_lin
 *   **Given** `CO-001003` is `PICKING`
 *   **When** I open it at **Ship**
 *   **Then** I see **"Order CO-001003 is not ready to ship."**
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Scope** | Orders and BOLs in `req.user.warehouseId` (`404` otherwise). |
+| **Roles** | `SHIPPING_CLERK`, `MANAGER` confirm; office roles and the assigned driver may view/print the BOL. |
+| **Inventory** | Returned units go through the ledger service (ADR-0004). |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/shipping/queue` | Yes | SHIPPING_CLERK, MANAGER | `PICKED` orders by route/door |
+| `GET` | `/warehouse/shipping/:orderId` | Yes | SHIPPING_CLERK, MANAGER | Lines with picked qty |
+| `POST` | `/warehouse/shipping/:orderId/confirm` | Yes | SHIPPING_CLERK, MANAGER | Confirm lines → `SHIPPED` + BOL |
+| `GET` | `/warehouse/customer-orders/:id/bol.pdf` | Yes | Office, SHIPPING_CLERK, DRIVER (own route) | BOL PDF |
+
+**Confirm request** / **response** (`200`):
+```json
+{ "lines": [ { "lineId": 7001, "qtyShipped": 72 }, { "lineId": 7002, "qtyShipped": 23, "reason": "DAMAGED" } ] }
+```
+```json
+{ "orderNumber": "CO-001001", "status": "SHIPPED", "bolNumber": "BOL-000412", "total": "270.75" }
+```
+
+## Screen Requirements
+
+### [View: Ship — Confirm] — route `floor-ship` · ![Ship confirm](../docs/ui/feature-14/ship-confirm.png)
+*   Path **Warehouse Floor → Store Orders → Ship**. Route/door picker, then order list in load order.
+*   Order screen: lines SKU, Description, Picked, **Ship Qty** (editable), Reason (when lower); buttons **Confirm All**, **Confirm & Print BOL**.
+
+### [View: Bill of Lading (PDF)] · ![Bill of lading](../docs/ui/feature-14/bill-of-lading.png)
+*   Same layout as the paper Bill of Lading form.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-008 implemented; SC-001 – SC-003 met
+*   [ ] BOL PDF matches the course Bill of Lading fields
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Carrier (third-party freight) shipments and tracking numbers
+*   Invoicing from the BOL
+*   Shipping labels per case

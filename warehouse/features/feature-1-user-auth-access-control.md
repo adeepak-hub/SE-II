@@ -2,11 +2,12 @@
 
 **Feature ID:** 1
 **Branch pattern:** `feature/1-user-auth-access-control`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Employees sign in and out, stay signed in, and see only the menus and actions their role allows (Office, Warehouse Floor, Truck).
 **Depends on:** None (first feature). Users are seeded until [Feature 7 — Warehouse Worker Management](feature-7-warehouse-worker-management.md) ships.
+**Related:** [ADR-0002 Security](../docs/adr/0002-security-and-role-based-access.md) · [NFR](../docs/nfr/quality-attributes.md) · Screens: [login.png](../docs/ui/feature-1/login.png), [home-menu.png](../docs/ui/feature-1/home-menu.png)
 
 ---
 
@@ -178,3 +179,72 @@
 *   **Given** I am signed in as a `WAREHOUSE_WORKER`
 *   **When** I open Home
 *   **Then** I see the **Warehouse Floor** tile and do not see **Office** or **Truck**
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read scope** | A session can only read its own user via `GET /warehouse/me`. |
+| **Write scope** | Users cannot change their own role, warehouse, or active flag. |
+| **Role scope** | Each route checks `req.user.role` against its allowed list → `403` if not allowed. |
+| **Warehouse scope** | Operational data (orders, inventory, counts) is filtered by `req.user.warehouseId`; another warehouse's record → `404`. Managers may pass `?warehouseId=`. |
+| **Token scope** | Tokens are validated against the `sessions` table on every request (revocable). |
+| **Implementation** | `authenticate` and `requireRole(...roles)` middleware in `app/authorization/`. |
+
+---
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `POST` | `/warehouse/login` | No | — | Sign in; returns token + user |
+| `POST` | `/warehouse/logout` | Yes | All | Delete current session |
+| `GET` | `/warehouse/me` | Yes | All | Current user, role, menus |
+
+**Sign in request:**
+```json
+{ "email": "pat@davidswholesale.com", "password": "S3cure!pass" }
+```
+**Sign in response** (`200`):
+```json
+{
+  "token": "eyJhbGciOi...",
+  "expiresAt": "2026-12-10T08:00:00.000Z",
+  "user": { "id": 3, "firstName": "Pat", "lastName": "Lee", "role": "INVENTORY_CLERK",
+            "defaultMenu": "OFFICE", "warehouseId": 1, "menus": ["OFFICE"] }
+}
+```
+**Errors:** `{ "message": "..." }` — `400` validation, `401` bad credentials / no token, `403` role, `423` locked.
+
+---
+
+## Screen Requirements
+
+### [View: Sign in] — route `login` · ![Sign in](../docs/ui/feature-1/login.png)
+*   Company name heading, **Email** and **Password** fields, primary button **Sign in**.
+*   Inline errors **"Email is required."**, **"Password is required."**; API errors in `<v-alert type="error">`.
+*   No menu bar on this page.
+
+### [View: Home / Menu select] — route `home` · ![Home](../docs/ui/feature-1/home-menu.png)
+*   Large tiles **Office**, **Warehouse Floor**, **Truck** — only those allowed for the role.
+*   Opens the user's `defaultMenu` automatically after sign in; Home is reachable from the menu bar.
+*   Menu bar shows user name, role, warehouse, and **Sign out**.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-010 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test (Jest/supertest for API, Vitest for views)
+*   [ ] `npm test` passes
+*   [ ] `features/reference/api.md`, `data-model.md`, `behavior.md` updated
+*   [ ] Permission matrix enforced by `requireRole` on every route added so far
+*   [ ] Merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Self-service password reset by email and multi-factor sign in
+*   Single sign-on (Google/Microsoft)
+*   Creating and editing employees ([Feature 7](feature-7-warehouse-worker-management.md))

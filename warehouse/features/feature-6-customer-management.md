@@ -2,11 +2,12 @@
 
 **Feature ID:** 6
 **Branch pattern:** `feature/6-customer-management`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Office users add, update, and deactivate customers — the stores the wholesaler ships to — with address, contact, discount percent, and electronic ordering access.
 **Depends on:** [Feature 1](feature-1-user-auth-access-control.md)
+**Related:** Customer Order Form · Bill of Lading · Screens: [customer-list.png](../docs/ui/feature-6/customer-list.png), [customer-edit.png](../docs/ui/feature-6/customer-edit.png)
 
 ---
 
@@ -126,3 +127,53 @@
 *   **Given** customer `1234` has order `CO-1001` in `PICKING`
 *   **When** I deactivate `1234`
 *   **Then** the API returns `409` with `{ "message": "Customer has open orders (CO-1001) and cannot be deactivated." }`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read scope** | Office roles read all customers; drivers see only customers on their assigned route stops (Feature 16). |
+| **Write scope** | `MANAGER`, `INVENTORY_CLERK`. |
+| **Key scope** | An electronic key can only create orders for its own customer (Feature 12). |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/customers?search=&routeId=&active=` | Yes | Office | List |
+| `GET` | `/warehouse/customers/:id` | Yes | Office | Detail |
+| `POST` | `/warehouse/customers` | Yes | MANAGER, INVENTORY_CLERK | Add |
+| `PUT` | `/warehouse/customers/:id` | Yes | MANAGER, INVENTORY_CLERK | Update / deactivate |
+| `POST` | `/warehouse/customers/:id/api-key` | Yes | MANAGER, INVENTORY_CLERK | Generate or replace key |
+
+**Generate key response** (`201`) — the only time the key is returned:
+```json
+{ "customerId": 12, "apiKey": "wk_live_9f3c1e7a2b..." }
+```
+
+## Screen Requirements
+
+### [View: Customers] — route `customers` · ![Customer list](../docs/ui/feature-6/customer-list.png)
+*   Path **Office → Stores → Store Info**. Table: Number, Name, City, Phone, Route, Discount %, Active.
+*   Search and Route filter; **+ Add Store**; empty state **"No stores yet."**
+
+### [View: Customer Edit] — route `customer-edit` · ![Customer edit](../docs/ui/feature-6/customer-edit.png)
+*   Fields: Customer Number, Name, Address 1/2, City, State, ZIP, Contact, Phone, Email, Discount %, Delivery Notes.
+*   Read-only Route and Stop #; **Electronic Ordering** switch with **Generate Key**.
+*   **Save**, **Cancel**, **Deactivate**.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-008 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Credit limits, invoicing, and payments
+*   Multiple delivery addresses per store
+*   Store self-service web portal

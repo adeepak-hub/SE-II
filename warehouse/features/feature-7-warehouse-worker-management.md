@@ -2,11 +2,12 @@
 
 **Feature ID:** 7
 **Branch pattern:** `feature/7-warehouse-worker-management`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** The manager adds, updates, and deactivates employee user accounts — name, email, role, home warehouse, default menu — and resets passwords.
 **Depends on:** [Feature 1](feature-1-user-auth-access-control.md), [Feature 3](feature-3-warehouse-management.md)
+**Related:** [ADR-0002 Security](../docs/adr/0002-security-and-role-based-access.md) · Screens: [employee-list.png](../docs/ui/feature-7/employee-list.png), [employee-edit.png](../docs/ui/feature-7/employee-edit.png)
 
 ---
 
@@ -124,3 +125,53 @@ Adds to `users` (Feature 1):
 *   **Given** I am the only active `MANAGER`
 *   **When** I deactivate myself
 *   **Then** the API returns `409` with `{ "message": "At least one active manager is required." }`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read / write scope** | `MANAGER` only; all other roles `403` on `/warehouse/employees*`. |
+| **Self scope** | Every user may change only their own password via `PUT /warehouse/me/password`. |
+| **Secrets** | `passwordHash` excluded from every response by a default model scope. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/employees?warehouseId=&role=&active=` | Yes | MANAGER | List |
+| `POST` | `/warehouse/employees` | Yes | MANAGER | Add |
+| `PUT` | `/warehouse/employees/:id` | Yes | MANAGER | Update / deactivate |
+| `POST` | `/warehouse/employees/:id/reset-password` | Yes | MANAGER | Reset password |
+| `PUT` | `/warehouse/me/password` | Yes | All | Change own password |
+
+**Add request:**
+```json
+{ "firstName": "Jack", "lastName": "Smith", "email": "jack@davidswholesale.com",
+  "role": "WAREHOUSE_WORKER", "warehouseId": 1, "defaultMenu": "FLOOR", "password": "Welcome2026" }
+```
+
+## Screen Requirements
+
+### [View: Employees] — route `employees` · ![Employee list](../docs/ui/feature-7/employee-list.png)
+*   Path **Office → Company → Employees** (managers only). Table: Name, Email, Role, Warehouse, Default Menu, Active.
+*   Filters by warehouse and role; **+ Add Employee**.
+
+### [View: Employee Edit] — route `employee-edit` · ![Employee edit](../docs/ui/feature-7/employee-edit.png)
+*   Fields: First Name, Last Name, Email, Phone, Role, Warehouse, Default Menu (options limited by role), Temporary Password (add only).
+*   Buttons **Save**, **Cancel**, **Reset Password**, **Deactivate** (confirm dialog).
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-008 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Time clock, scheduling, and payroll
+*   Productivity reporting by employee
+*   Fine-grained permissions beyond the five roles
