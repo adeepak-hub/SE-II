@@ -2,11 +2,12 @@
 
 **Feature ID:** 13
 **Branch pattern:** `feature/13-picking`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** A warehouse worker selects a submitted store order, the system directs them slot by slot in walking order, the worker scans and records quantities picked, inventory is reduced, and the order becomes `PICKED`.
 **Depends on:** [Feature 12](feature-12-customer-order-management.md), [Feature 11](feature-11-put-away.md) (inventory)
+**Related:** [ADR-0004 Inventory ledger](../docs/adr/0004-inventory-transaction-ledger.md) · [ADR-0005 Order status workflow](../docs/adr/0005-order-status-state-machines.md) · Screens: [pick-select.png](../docs/ui/feature-13/pick-select.png), [pick-direct.png](../docs/ui/feature-13/pick-direct.png)
 
 ---
 
@@ -143,3 +144,52 @@ Adds to `customer_orders`: `pickedBy`, `pickStartedAt`, `pickCompletedAt`. Uses 
 *   **When** I confirm the last task of `CO-001001`
 *   **Then** I see **"Order picked. Take it to shipping door S3."**
 *   **And** the status is `PICKED`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Scope** | Orders, tasks, and inventory in `req.user.warehouseId` only (`404` otherwise). |
+| **Assignment** | Only `pickedBy` (or a manager) may confirm tasks (`403`). |
+| **Inventory writes** | Only through the ledger service (ADR-0004). |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/picking/queue` | Yes | WAREHOUSE_WORKER, MANAGER | `SUBMITTED` orders in pick order |
+| `POST` | `/warehouse/picking/:orderId/start` | Yes | WAREHOUSE_WORKER, MANAGER | Start; builds tasks |
+| `GET` | `/warehouse/picking/:orderId/tasks/next` | Yes | WAREHOUSE_WORKER, MANAGER | Next open task |
+| `POST` | `/warehouse/picking/tasks/:taskId/confirm` | Yes | WAREHOUSE_WORKER, MANAGER | `{ locationCode, itemCode, qty, shortReason? }` |
+| `POST` | `/warehouse/picking/:orderId/release` | Yes | MANAGER | Back to `SUBMITTED` |
+
+**Confirm response** (`200`):
+```json
+{ "taskId": 3301, "qtyPicked": 48, "nextTask": { "id": 3302, "location": "C-N-15-2", "sku": "240", "qty": 24 },
+  "orderStatus": "PICKING" }
+```
+
+## Screen Requirements (handheld)
+
+### [View: Pick — Select order] — route `floor-pick` · ![Pick select](../docs/ui/feature-13/pick-select.png)
+*   Path **Warehouse Floor → Store Orders → Pick**. List of next orders (order #, store, route, lines, estimate); **Start** on the first.
+
+### [View: Pick — Direct] — route `floor-pick-task` · ![Pick direct](../docs/ui/feature-13/pick-direct.png)
+*   **GO TO C-N-15-1**, SKU, description, **Pick: 48**; fields **Scan location**, **Scan item**, **Qty picked**; **Short reason** appears when qty < directed.
+*   **Confirm** button; progress "Line 4 of 12".
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-009 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Batch, wave, or zone picking
+*   Pick-to-light and voice picking
+*   Catch-weight items

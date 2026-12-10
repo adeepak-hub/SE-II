@@ -2,11 +2,12 @@
 
 **Feature ID:** 8
 **Branch pattern:** `feature/8-delivery-route-management`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Office users add, update, and deactivate delivery routes, and assign each route a driver, a shipping door, delivery days, and an ordered list of stores.
 **Depends on:** [Feature 3](feature-3-warehouse-management.md) (doors), [Feature 6](feature-6-customer-management.md) (stores), [Feature 7](feature-7-warehouse-worker-management.md) (drivers)
+**Related:** Screens: [route-list.png](../docs/ui/feature-8/route-list.png), [route-edit.png](../docs/ui/feature-8/route-edit.png)
 
 ---
 
@@ -138,3 +139,56 @@
 #### Scenario: Assigning a non-driver
 *   **When** I assign a `WAREHOUSE_WORKER` as driver of `R10`
 *   **Then** the API returns `400` with `{ "message": "Driver must be an active DRIVER in this warehouse." }`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Read scope** | Office roles: routes in their warehouse (managers: all). `DRIVER`: only routes where `driverUserId = req.user.id`. |
+| **Write scope** | `MANAGER`, `INVENTORY_CLERK`. |
+| **Cross-warehouse** | Route, door, or driver from another warehouse → `404` / `400` as above. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/routes?active=` | Yes | Office, DRIVER (own) | List routes |
+| `POST` | `/warehouse/routes` | Yes | MANAGER, INVENTORY_CLERK | Add |
+| `PUT` | `/warehouse/routes/:id` | Yes | MANAGER, INVENTORY_CLERK | Update / deactivate / assign driver |
+| `GET` | `/warehouse/routes/:id/stops` | Yes | Office, DRIVER (own) | Ordered stores |
+| `PUT` | `/warehouse/routes/:id/stops` | Yes | MANAGER, INVENTORY_CLERK | Replace stop list in order |
+
+**Replace stops request / response** (`200`):
+```json
+{ "customerIds": [12, 18, 25] }
+```
+```json
+{ "routeId": 3, "stops": [ { "sequence": 1, "customerNumber": "1234" }, { "sequence": 2, "customerNumber": "2222" },
+  { "sequence": 3, "customerNumber": "3333" } ], "loadOrder": ["3333", "2222", "1234"] }
+```
+
+## Screen Requirements
+
+### [View: Routes] — route `routes` · ![Route list](../docs/ui/feature-8/route-list.png)
+*   Path **Office → Warehouse → Routes**. Table: Code, Name, Days, Departs, Door, Driver, Stops, Active; **+ Add Route**.
+
+### [View: Route Edit] — route `route-edit` · ![Route edit](../docs/ui/feature-8/route-edit.png)
+*   Details card: code, name, day chips, departure time, shipping door, driver.
+*   **Stops** card: ordered table (Stop #, Store, City) with up/down arrows and remove icon; **+ Add Store** picker shows stores without a route first.
+*   **Save**, **Cancel**, **Deactivate**.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-008 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Map-based route optimization and GPS tracking
+*   Multiple trucks per route per day
+*   Driver hours-of-service tracking

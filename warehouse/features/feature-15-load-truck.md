@@ -2,11 +2,12 @@
 
 **Feature ID:** 15
 **Branch pattern:** `feature/15-load-truck`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** Before departure, the driver (or shipping clerk) opens the route's load, confirms which shipped orders are on it, scans each order onto the truck in reverse delivery order, and the orders become `LOADED`.
 **Depends on:** [Feature 14](feature-14-shipping.md), [Feature 8](feature-8-delivery-route-management.md)
+**Related:** [ADR-0005 Order status workflow](../docs/adr/0005-order-status-state-machines.md) · [ADR-0006 Handheld screens](../docs/adr/0006-responsive-spa-for-handhelds.md) · Screens: [load-route.png](../docs/ui/feature-15/load-route.png), [load-scan.png](../docs/ui/feature-15/load-scan.png)
 
 ---
 
@@ -118,3 +119,52 @@ Adds to `customer_orders`: `routeLoadId`, `loadSequence`, `loadedAt`.
 *   **Given** 2 orders on the load are still `SHIPPED`
 *   **When** I tap **Depart**
 *   **Then** the API returns `409` with `{ "message": "2 orders are not loaded. Load or remove them first." }`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Driver scope** | Drivers see only loads where the route's `driverUserId` or the load's `driverUserId` is `req.user.id`; others → `404`. |
+| **Warehouse scope** | Shipping clerks and managers see loads in their warehouse. |
+| **Roles** | See FR-008; others `403`. |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/loads?date=` | Yes | DRIVER (own), SHIPPING_CLERK, MANAGER | Loads for a date |
+| `GET` | `/warehouse/loads/:loadId` | Yes | same | Orders in load order |
+| `POST` | `/warehouse/loads/:loadId/confirm` | Yes | same | Start `LOADING` |
+| `POST` | `/warehouse/loads/:loadId/scan` | Yes | same | `{ bolNumber, force? }` |
+| `DELETE` | `/warehouse/loads/:loadId/orders/:orderId` | Yes | SHIPPING_CLERK, MANAGER | Remove order from load |
+| `POST` | `/warehouse/loads/:loadId/depart` | Yes | DRIVER (own), MANAGER | Depart |
+
+**Scan response** (`200`):
+```json
+{ "orderNumber": "CO-001003", "customer": "3333", "status": "LOADED", "loadSequence": 1,
+  "outOfOrder": false, "remaining": 2 }
+```
+
+## Screen Requirements (handheld)
+
+### [View: Load — Route] — route `truck-load` · ![Load route](../docs/ui/feature-15/load-route.png)
+*   Path **Truck → Load**. Route and date header; list of orders in load order with status chips; **Confirm Orders**.
+
+### [View: Load — Scan] — route `truck-load-scan` · ![Load scan](../docs/ui/feature-15/load-scan.png)
+*   **Scan BOL** field, next expected store highlighted, loaded count "1 of 3"; **Depart** enabled when all loaded.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-008 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Truck capacity and weight planning
+*   Trailer temperature logging
+*   Multi-route loads

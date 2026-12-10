@@ -2,11 +2,12 @@
 
 **Feature ID:** 18
 **Branch pattern:** `feature/18-inventory-counting`
-**Status:** Draft — requirements (design sections added on `design-final`)
+**Status:** Ready
 **Created:** 2026-12-09
 **Author:** Amith Deepak
 **Input:** An inventory clerk starts a physical count for an aisle, warehouse workers count each location on handhelds, and the clerk reviews variances and posts adjustments to inventory (monthly count).
 **Depends on:** [Feature 3](feature-3-warehouse-management.md), [Feature 11](feature-11-put-away.md) (inventory)
+**Related:** [ADR-0004 Inventory ledger](../docs/adr/0004-inventory-transaction-ledger.md) · Screens: [count-start.png](../docs/ui/feature-18/count-start.png), [count-entry.png](../docs/ui/feature-18/count-entry.png), [count-review.png](../docs/ui/feature-18/count-review.png)
 
 ---
 
@@ -136,3 +137,56 @@
 *   **Given** 12 lines have no count
 *   **When** I click **Post Adjustments**
 *   **Then** the API returns `409` with `{ "message": "12 locations are not counted yet." }`
+
+---
+
+## Data Ownership & Isolation
+
+| Rule | Requirement |
+|---|---|
+| **Scope** | Counts, lines, and inventory in `req.user.warehouseId` (`404` otherwise). |
+| **Roles** | See FR-009 (`403` otherwise). |
+| **Inventory writes** | Posting only through the ledger service in one DB transaction (ADR-0004). |
+
+## API Requirements
+
+| Method | Endpoint | Auth | Roles | Purpose |
+|---|---|---|---|---|
+| `GET` | `/warehouse/counts?status=` | Yes | Office, WAREHOUSE_WORKER | List counts |
+| `POST` | `/warehouse/counts` | Yes | MANAGER, INVENTORY_CLERK | `{ "aisle": "C" }` start |
+| `GET` | `/warehouse/counts/:id/lines?needsRecount=` | Yes | Office, WAREHOUSE_WORKER | Lines |
+| `GET` | `/warehouse/counts/:id/next` | Yes | WAREHOUSE_WORKER, MANAGER | Next uncounted location |
+| `PUT` | `/warehouse/counts/:id/lines/:lineId` | Yes | WAREHOUSE_WORKER, MANAGER | `{ locationCode, itemCode?, countedQty }` |
+| `POST` | `/warehouse/counts/:id/submit` | Yes | MANAGER, INVENTORY_CLERK | Flag recounts |
+| `POST` | `/warehouse/counts/:id/post` | Yes | MANAGER, INVENTORY_CLERK | Post adjustments |
+| `POST` | `/warehouse/counts/:id/cancel` | Yes | MANAGER, INVENTORY_CLERK | Cancel |
+
+**Post response** (`200`):
+```json
+{ "countNumber": "CNT-00012", "status": "POSTED", "linesAdjusted": 7, "netUnits": -11 }
+```
+
+## Screen Requirements
+
+### [View: Counts] — route `counts` · ![Count start](../docs/ui/feature-18/count-start.png)
+*   Path **Office → Warehouse → Create Inventory Counts**. Table of counts (number, aisle, status, counted / total); **Start Count** dialog with aisle select.
+
+### [View: Count — Entry (handheld)] — route `floor-count` · ![Count entry](../docs/ui/feature-18/count-entry.png)
+*   Path **Warehouse Floor → Inventory → Count**. **GO TO C-N-15-2**, fields **Scan location**, **Scan item**, **Counted qty**; buttons **Save** and **Empty**. The system quantity is hidden from the worker (blind count).
+
+### [View: Count — Review] — route `count-review` · ![Count review](../docs/ui/feature-18/count-review.png)
+*   Table Location, SKU, System, Counted, Variance, Recount flag; filters **Variances only**; buttons **Submit**, **Post Adjustments**, **Cancel Count**.
+
+---
+
+## Definition of Done
+
+*   [ ] FR-001 – FR-009 implemented; SC-001 – SC-003 met
+*   [ ] Every Gherkin scenario has an automated test; `npm test` passes
+*   [ ] Reference docs updated; merged to `dev` through a pull request
+
+## Out of Scope
+
+*   Cycle-count scheduling by ABC class
+*   Expired-inventory checks and removal (slides list them monthly; planned as a later feature with lot/expiry tracking)
+*   Financial valuation of adjustments
